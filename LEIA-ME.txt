@@ -1,0 +1,56 @@
+SMARTHOME DSL STUDIO - VERSAO COM INTERFACE REFORMULADA
+=======================================================
+
+O QUE FOI ATUALIZADO
+--------------------
+- A interface HTML/CSS foi reorganizada com visual de IDE profissional.
+- O editor DCL ganhou mais espaco e melhor legibilidade.
+- A simulacao 3D ganhou uma area maior e identificacao visual.
+- As cinco etapas do fluxo do compilador ficam no cabecalho.
+- O painel inferior organiza tokens, AST, diagnosticos, Python gerado,
+  estado dos dispositivos e log de execucao.
+- Os controles de sensores e a central de testes foram reorganizados.
+- O layout se adapta a telas menores.
+
+A PARTE TECNICA FOI PRESERVADA
+------------------------------
+- lexico.py: identificacao de tokens com PLY.
+- sintatico.py: regras gramaticais e validacoes semanticas com PLY.
+- main.py: geracao do codigo Python.
+- bridge.py: integra o compilador e a interface, devolvendo os resultados
+  estruturados e executando as regras com os valores dos sensores.
+- A simulacao 3D continua usando Three.js.
+
+COMO EXECUTAR
+-------------
+1. Extraia o ZIP para uma pasta.
+2. Abra o terminal dentro da pasta SmartHomeDSL_Atualizado.
+3. Execute:
+
+   python -m http.server 8000
+
+4. Abra no navegador:
+
+   http://localhost:8000
+
+5. Aguarde o carregamento do compilador. A primeira inicializacao precisa
+   de internet para carregar Pyodide, Three.js e instalar o pacote PLY.
+6. Quando o botao ficar disponivel, clique em "Compilar e carregar casa".
+
+DICA PARA APRESENTACAO
+----------------------
+- Comece mostrando o editor e a declaracao dos dispositivos.
+- Explique uma regra SE/ENTAO/SENAO.
+- Compile e mostre as etapas do compilador no cabecalho.
+- Abra as abas Tokens, AST visual, Python gerado e Diagnostico.
+- Na simulacao, teste um comando como "luz azul" ou "cinema".
+- Altere o sensor de temperatura e mostre a resposta automatica do ar.
+- Por fim, use um dos exemplos de erro da Central de testes para mostrar
+  como o compilador identifica problemas.
+
+OBSERVACAO
+----------
+Os arquivos Python de compilacao e a logica JavaScript/Three.js foram mantidos.
+A validacao realizada nesta entrega confirmou a sintaxe dos arquivos Python e
+JavaScript. A execucao integral deve ser conferida no navegador, pois depende
+ do carregamento das bibliotecas externas pela internet.

@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartHome DSL | Simulador 3D</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#070b14;--panel:#0f172a;--line:#1e293b;--text:#f1f5f9;--muted:#94a3b8;--blue:#3b82f6;--green:#22c55e}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;display:grid;grid-template-rows:52px 1fr 220px;gap:10px;padding:10px;background:radial-gradient(circle at 50% 0%,#13203b 0%,#070b14 70%);color:var(--text);font:14px/1.4 Inter,system-ui,-apple-system,sans-serif}
+
+/* Barra superior */
+.header{display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:rgba(15,23,42,.85);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px)}
+.header h1{font-size:15px;margin:0;display:flex;align-items:center;gap:8px;letter-spacing:.01em}
+#etapas{display:flex;gap:6px;align-items:center}
+.st{padding:4px 10px;border-radius:99px;background:#090f1d;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:600;transition:.25s}
+.st.on{background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;border-color:#60a5fa;box-shadow:0 0 12px #3b82f655}
+.st.err{background:#dc2626;color:#fff;border-color:#f87171;box-shadow:0 0 14px #ef444488}
+
+/* Casa 3D */
+#view{position:relative;background:radial-gradient(ellipse at 50% 40%,#17253f,#070b14 75%);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 12px 35px #0006}
+#view canvas{display:block;width:100%;height:100%;outline:none}
+
+/* Barra superior flutuante dentro da cena 3D */
+.hud-bar{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none;z-index:3}
+.hud-pill{pointer-events:auto;display:flex;align-items:center;gap:14px;background:rgba(9,14,26,.78);border:1px solid rgba(255,255,255,.1);border-radius:99px;padding:6px 14px;backdrop-filter:blur(12px);font-size:12px;box-shadow:0 4px 20px #0005}
+.sens-row{display:flex;gap:14px;align-items:center}
+.sens-row label{display:flex;align-items:center;gap:6px;cursor:pointer;color:#cbd5e1}
+.sens-row input[type=range]{width:85px;accent-color:var(--blue);cursor:pointer}
+
+/* Etiquetas discretas e bonitas na casa */
+.tag{position:absolute;left:0;top:0;pointer-events:none;font-size:10px;line-height:1.25;background:rgba(9,14,26,.72);border:1px solid rgba(148,163,184,.25);border-radius:99px;padding:3px 9px;white-space:nowrap;backdrop-filter:blur(6px);box-shadow:0 2px 8px #0006;transition:opacity .2s,border-color .2s}
+.tag.ativo{border-color:rgba(96,165,250,.7);background:rgba(15,28,54,.85)}
+.tag b{color:#e2e8f0;font-weight:600}
+.tag span{color:#94a3b8;margin-left:4px}
+.tag.ativo span{color:#7dd3fc}
+.hide-tags .tag.dev{opacity:0}
+.room{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;color:rgba(255,255,255,.32);font-weight:800;font-size:10px;letter-spacing:.2em;text-transform:uppercase}
+
+#toasts{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:4}
+.toast{background:linear-gradient(135deg,#2563eb,#6366f1);padding:8px 14px;border-radius:10px;font-size:12px;box-shadow:0 6px 20px #0008;border:1px solid #ffffff22}
+
+/* As 2 Janelas embaixo lado a lado */
+.bottom-windows{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.win{background:rgba(15,23,42,.9);border:1px solid var(--line);border-radius:14px;padding:11px 14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.win-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.win-head b{font-size:12px;color:#93c5fd;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.win-head span{font-size:11px;color:var(--muted)}
+textarea{flex:1;width:100%;background:#060a12;color:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:13px/1.5 ui-monospace,Consolas,monospace;resize:none;outline:none;transition:border-color .2s}
+textarea:focus{border-color:var(--blue)}
+.win-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;border:0;border-radius:9px;padding:8px 14px;font-weight:600;font-size:12.5px;cursor:pointer;transition:.15s}
+button:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+button:disabled{opacity:.5;cursor:wait}
+button.sec{background:#1e293b;color:#cbd5e1;border:1px solid #334155;padding:5px 10px;font-size:11px;border-radius:99px}
+button.danger{background:#3f151b;color:#fca5a5;border:1px solid #7f1d1d}
+
+/* Janela 2: Saída da tradução */
+#traducao{flex:1;overflow:auto;background:#060a12;border:1px solid #1e3a2f;border-radius:10px;padding:9px 12px;font:12px/1.5 ui-monospace,Consolas,monospace;color:#86efac;white-space:pre-wrap;transition:border-color .25s,background .25s}
+#traducao.erro-ativo{border-color:#ef4444;background:#1c0b0e;color:#fca5a5}
+.tabs-mini{display:flex;gap:4px;flex-wrap:wrap}
+.tabs-mini button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+
+/* Itens do histórico */
+.hist-item{padding:7px 9px;border-radius:8px;margin-bottom:6px;border-left:3px solid #22c55e;background:#0b1322;font-size:11.5px;line-height:1.4}
+.hist-item.err{border-left-color:#ef4444;background:#1b0c10;color:#fca5a5}
+.hist-meta{display:flex;justify-content:space-between;color:#94a3b8;font-size:10px;margin-bottom:2px}
+.hist-dsl{color:#93c5fd;font-weight:600}
+.hist-item.err .hist-dsl{color:#f87171}
+</style></head><body>
+
+<header class="header">
+  <h1>🏠 SmartHome DSL <span style="font-weight:400;color:var(--muted);font-size:12px">· Compilador & Simulador 3D</span></h1>
+  <div id="etapas"></div>
+</header>
+
+<main id="view">
+  <div class="hud-bar">
+    <div class="hud-pill">
+      <b style="color:#93c5fd">Sensores:</b>
+      <div class="sens-row" id="sens">Carregando...</div>
+    </div>
+    <div class="hud-pill" style="gap:8px">
+      <button id="toggleTags" class="sec">👁️ Rótulos: ON</button>
+      <button id="dn" class="sec">🌙 Noite</button>
+      <button id="resetar" class="sec danger" title="Desliga tudo e limpa o histórico">↺ Resetar Casa</button>
+    </div>
+  </div>
+  <div id="toasts"></div>
+</main>
+
+<section class="bottom-windows">
+  <div class="win">
+    <div class="win-head">
+      <b>Janela 1 · Escreva o que deseja fazer</b>
+      <span>Linguagem natural ou código DSL</span>
+    </div>
+    <textarea id="entrada" placeholder="Escreva qualquer comando aqui...&#10;Ex: ligar luz da sala verde e a do quarto rosa&#10;Ou teste um erro: abrir porta da garagem"></textarea>
+    <div class="win-actions">
+      <button id="executar" disabled>Carregando compilador…</button>
+      <button class="sec" data-ex="deixa a luz da sala azul e liga a tv">Luz + TV</button>
+      <button class="sec" data-ex="liga o ar no 20 e abre a cortina">Ar + Cortina</button>
+      <button class="sec" data-ex="tranca a porta e apaga tudo">Boa noite</button>
+    </div>
+  </div>
+
+  <div class="win">
+    <div class="win-head">
+      <b>Janela 2 · Tradução & Histórico</b>
+      <div class="tabs-mini" id="tabs"></div>
+    </div>
+    <div id="traducao">Aguardando você escrever um comando na Janela 1...</div>
+  </div>
+</section>
+
+<script type="module">
+import*as THREE from'three';import{OrbitControls}from'three/addons/controls/OrbitControls.js';
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms)),PI=Math.PI;
+const COR={azul:'#3b82f6',rosa:'#ff4fa3',vermelho:'#ef4444',verde:'#22c55e',amarelo:'#facc15',branco:'#ffffff',roxo:'#a855f7',laranja:'#fb923c'};
+
+// --- CASA 3D ---
+const view=$('#view'),R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.08;
+view.prepend(R.domElement);
+
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,150);
+cam.position.set(0,13.2,12.2);
+const ctl=new OrbitControls(cam,R.domElement);
+Object.assign(ctl,{enableDamping:true,maxPolarAngle:1.35,minDistance:6,maxDistance:30});
+ctl.target.set(0,0,.2);
+
+const amb=new THREE.HemisphereLight(0xffffff,0x1e293b,1),sun=new THREE.DirectionalLight(0xffffff,1);
+sun.position.set(6,14,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,far:40});sun.shadow.bias=-.0005;
+sc.add(amb,sun);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.6,...o});
+const sh=m=>{m.castShadow=m.receiveShadow=true;return m};
+const B=(w,h,d,c,o)=>sh(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o)));
+const bx=(g,w,h,d,c,x,y,z,o)=>{const m=B(w,h,d,c,o);m.position.set(x,y,z);g.add(m);return m};
+const cy=(g,r1,r2,h,c,x,y,z,o)=>{const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,24),M(c,o)));m.position.set(x,y,z);g.add(m);return m};
+const sp=(g,r,c,x,y,z,o)=>{const m=sh(new THREE.Mesh(new THREE.SphereGeometry(r,20,14),M(c,o)));m.position.set(x,y,z);g.add(m);return m};
+const grp=(x,z,ry=0)=>{const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;sc.add(g);return g};
+
+const GLOW=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#fff');g.addColorStop(1,'#0000');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+const glow=()=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(4.2,4.2),new THREE.MeshBasicMaterial({map:GLOW,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0}));m.rotation.x=-PI/2;m.position.y=.02;return m};
+function tex(k,c1,c2){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle=c1;x.fillRect(0,0,128,128);x.fillStyle=c2;
+ if(k=='wood')for(let i=0;i<4;i++){x.fillRect(0,i*32+30,128,2);x.fillRect((i%2)*64+30,i*32,2,32)}
+ else if(k=='tile'){x.fillRect(0,0,64,64);x.fillRect(64,64,64,64)}
+ else for(let i=0;i<70;i++)x.fillRect(Math.random()*128,Math.random()*128,2,2);
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t}
+
+const tags=[];let dev={},night=true,showTags=true;
+function tag(cls,pos,html){const e=document.createElement('div');e.className='tag '+cls;e.innerHTML=html||'';view.append(e);tags.push([e,pos]);return e}
+$('#toggleTags').onclick=()=>{showTags=!showTags;view.classList.toggle('hide-tags',!showTags);$('#toggleTags').textContent=showTags?'👁️ Rótulos: ON':'👁️ Rótulos: OFF'};
+
+const ROOMS={
+  quarto:[-5.2,-2.1,5.2,4.2,'wood','#a47c5b','#8a6548'],
+  cozinha:[0,-2.1,5.2,4.2,'tile','#dfe2ee','#c3c8da'],
+  varanda:[5.2,-2.1,5.2,4.2,'wood','#8c7a62','#76654f'],
+  sala:[-3.9,2.1,7.8,4.2,'wood','#b88e68','#9c7550'],
+  garagem:[3.9,2.1,7.8,4.2,'conc','#5b6370','#484f5a']
+};
+const floors={};
+for(const[n,[x,z,w,d,k,c1,c2]]of Object.entries(ROOMS)){
+  const t=tex(k,c1,c2);t.repeat.set(w/2.6,d/2.6);
+  const f=sh(new THREE.Mesh(new THREE.BoxGeometry(w,.2,d),new THREE.MeshStandardMaterial({map:t,roughness:.7})));
+  f.position.set(x,-.1,z);sc.add(f);floors[n]=f;
+  tag('room',new THREE.Vector3(x,.03,z+d/2-.38),n);
+}
+const slab=B(16.2,.5,9,0x111827);slab.position.y=-.45;sc.add(slab);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(45,64),M(0x080d1a));ground.rotation.x=-PI/2;ground.position.y=-.71;ground.receiveShadow=true;sc.add(ground);
+
+function wall(x0,z0,x1,z1,h=2.25,gaps=[]){
+  const hz=z0==z1,a=hz?x0:z0,b=hz?x1:z1,pts=[a,...gaps.flat(),b];
+  for(let i=0;i<pts.length;i+=2){const s=pts[i],e=pts[i+1],len=e-s;if(len<.01)continue;const m=B(hz?len:.14,h,hz?.14:len,0xf1f5f9,{roughness:.88});m.position.set(hz?(s+e)/2:x0,h/2,hz?z0:(s+e)/2);sc.add(m)}
+}
+wall(-7.8,-4.2,7.8,-4.2);wall(-7.8,-4.2,-7.8,4.2);wall(7.8,-4.2,7.8,4.2,2.25,[[-3.6,-.8],[.8,3.6]]);wall(-7.8,4.2,7.8,4.2,.32);
+wall(-7.8,0,7.8,0,2.25,[[-6.1,-4.5],[-1,1],[3,5.2]]);wall(-2.6,-4.2,-2.6,0,2.25,[[-2.8,-1.2]]);wall(2.6,-4.2,2.6,0,2.25,[[-2.8,-1.2]]);wall(0,0,0,4.2,2.25,[[1.4,3.2]]);
+
+const wins=[[-5.2,1.5,-4.12,0],[0,1.5,-4.12,0],[5.2,1.5,-4.12,0],[-7.72,1.5,2.1,PI/2]].map(([x,y,z,r])=>{
+  const w=B(1.7,1,.06,0xaad0ff,{roughness:.2});w.castShadow=false;w.position.set(x,y,z);w.rotation.y=r;sc.add(w);return w;
+});
+
+let g=grp(-3.9,3.1);bx(g,2.3,.45,.9,0x3b4a7a,0,.25,0);bx(g,2.3,.55,.2,0x33406b,0,.62,.38);bx(g,.2,.4,.9,0x33406b,-1.15,.5,0);bx(g,.2,.4,.9,0x33406b,1.15,.5,0);
+g=grp(-3.9,1.7);cy(g,1.25,1.25,.03,0x6d4c7d,0,.02,0);bx(g,1.1,.35,.6,0x5a4636,0,.2,0);
+g=grp(-5.2,-1.8);bx(g,1.7,.35,2.2,0x5b4636,0,.2,0);bx(g,1.6,.25,2.1,0xdfe6ff,0,.45,0);bx(g,.6,.15,.35,0xffffff,-.4,.65,-.8);bx(g,.6,.15,.35,0xffffff,.4,.65,-.8);bx(g,1.7,.8,.1,0x5b4636,0,.6,-1.1);
+g=grp(1.6,-1.4);bx(g,2.2,.9,.7,0xdcdce6,0,.45,0);bx(g,2.2,.06,.76,0x333a50,0,.93,0);
+g=grp(-1.0,-1.1);cy(g,.6,.6,.06,0xe7d9c3,0,.75,0);cy(g,.06,.06,.75,0x555,0,.37,0);
+g=grp(2.1,-3.5);bx(g,.8,1.9,.7,0xf5f5fa,0,.95,0);bx(g,.05,.5,.05,0x888,.3,1.2,.37);
+g=grp(4.9,2.5,.25);bx(g,2.7,.5,1.3,0xc0392b,0,.5,0);bx(g,1.4,.45,1.15,0xd9564a,-.1,.97,0);bx(g,1.42,.3,1.17,0x1b2a4a,-.1,.98,0);
+[[-.85,.6],[.85,.6],[-.85,-.6],[.85,-.6]].forEach(([x,z])=>{const w=cy(g,.27,.27,.2,0x111,x,.27,z);w.rotation.x=PI/2});
+g=grp(6.9,-3.4);cy(g,.3,.25,.4,0x8a4b2f,0,.2,0);sp(g,.45,0x2f8f4e,0,.8,0);
+g=grp(3.5,-0.8);cy(g,.25,.2,.35,0x8a4b2f,0,.18,0);sp(g,.38,0x3aa35c,0,.65,0);
+g=grp(5.9,-1.5);bx(g,.8,.3,1.8,0xd9d2c0,0,.3,0);bx(g,.8,.5,.15,0xd9d2c0,0,.6,-.85);
+
+function mode(){
+  const n=night;
+  sc.background=new THREE.Color(n?0x060a14:0x93c5fd);
+  sc.fog=new THREE.Fog(n?0x060a14:0x93c5fd,30,72);
+  amb.intensity=n?.52:1.05;amb.color.set(n?0x64748b:0xffffff);
+  sun.intensity=n?.28:2.1;sun.color.set(n?0x93c5fd:0xfffbeb);
+  ground.material.color.set(n?0x080d1a:0x64945e);
+  wins.forEach(w=>{w.material.emissive.set(n?0x1e3a8a:0xbae6fd);w.material.emissiveIntensity=n?.55:1.1});
+  $('#dn').textContent=n?'🌙 Noite':'☀️ Dia';
+}
+mode();$('#dn').onclick=()=>{night=!night;mode()};
+
+const on_=s=>s&&s.estado=='LIGADO',Z=-.6;
+const mk={
+  LAMPADA(g){cy(g,.22,.26,.06,0x222222,0,.03,0);cy(g,.025,.025,1.3,0x777777,0,.7,0);const sh_=cy(g,.2,.32,.4,0xffffff,0,1.5,0,{side:THREE.DoubleSide,roughness:.9}),l=new THREE.PointLight(0xffffff,0,10,1.5),gl=glow();l.position.y=1.4;l.castShadow=true;l.shadow.mapSize.set(512,512);l.shadow.bias=-.003;g.add(l,gl);
+    return s=>{const o=on_(s),p=s.parametros,c=new THREE.Color(COR[p.cor]||'#fde047'),b=p.brilho??100;sh_.material.color.set(o?c:0x555555);sh_.material.emissive.set(o?c:0);sh_.material.emissiveIntensity=o?b/100*1.6:0;l.color=c;l.intensity=o?b/100*20:0;gl.material.color.copy(c);gl.material.opacity=o?b/100*.85:0;return[o,`💡 ${o?b+'%'+(p.cor?' '+p.cor:''):'OFF'}`]}},
+  AR_CONDICIONADO(g,fl){bx(g,1.4,.4,.3,0xf8fafc,0,1.85,Z);bx(g,1.2,.05,.05,0x1e293b,0,1.72,Z+.16);const led=bx(g,.08,.08,.02,0x333333,.55,1.9,Z+.16),w=bx(g,1.2,.02,.5,0x7dd3fc,0,1.2,Z+.4,{transparent:true,opacity:0,emissive:0x38bdf8,emissiveIntensity:.8});
+    return s=>{const o=on_(s);led.material.color.set(o?0x38bdf8:0x333333);led.material.emissive.set(o?0x38bdf8:0);fl.material.emissive.set(o?0x0c4a6e:0);fl.material.emissiveIntensity=.28;w.material.opacity=o?.25:0;return[o,`❄️ ${o?(s.parametros.temperatura??24)+'°C':'OFF'}`]}},
+  ALARME(g){const m=sp(g,.22,0x772222,0,2,Z+.1),l=new THREE.PointLight(0xff2222,0,5);l.position.set(0,2,Z+.4);g.add(l);let o=false;g.userData.tick=t=>{if(o){m.scale.setScalar(1+.25*Math.sin(t*.012));l.intensity=3+3*Math.sin(t*.012)}else l.intensity=0};
+    return s=>{o=on_(s);m.material.color.set(o?0xff2222:0x772222);m.material.emissive.set(o?0xff0000:0);return[o,o?'🚨 ON':'🔕 OFF']}},
+  FECHADURA(g){bx(g,1.15,2.1,.08,0x4a3320,0,1.05,Z);bx(g,.95,1.95,.1,0x8a5a32,0,1,Z+.03);bx(g,.08,.08,.14,0xd4af37,.35,1,Z+.1);const led=sp(g,.07,0x16a34a,0,2.25,Z+.05);
+    return s=>{const o=on_(s);led.material.color.set(o?0xef4444:0x22c55e);led.material.emissive.set(o?0xef4444:0x22c55e);return[o,o?'🔒 Trancada':'🔓 Aberta']}},
+  CORTINA(g){bx(g,1.8,.05,.05,0x333333,0,2.1,Z);const m=bx(g,1.7,1.7,.07,0x8b5cf6,0,1.2,Z+.05);
+    return s=>{const o=on_(s);m.scale.x=o?.18:1;m.position.x=o?-.72:0;return[o,o?'🪟 Aberta':'🪟 Fechada']}},
+  VENTILADOR(g){cy(g,.25,.3,.06,0x222222,0,.03,0);cy(g,.03,.03,1,0xbbbbbb,0,.55,0);const bl=new THREE.Group();bl.position.y=1.15;g.add(bl);for(let i=0;i<3;i++){const b=bx(bl,.5,.05,.12,0xdde3f5,0,0,0);b.position.set(Math.cos(i*2.09)*.25,Math.sin(i*2.09)*.25,0);b.rotation.z=i*2.09}let v=0;g.userData.tick=()=>{bl.rotation.z-=v*.12};
+    return s=>{const o=on_(s),n=s.parametros.velocidade??1;v=o?n:0;return[o,`🌀 ${o?'Vel '+n:'OFF'}`]}},
+  TV(g){bx(g,1.2,.5,.4,0x3a2f28,0,.25,Z+.4);bx(g,1.6,.95,.06,0x0a0a0a,0,1.1,Z+.4);const sc_=bx(g,1.5,.85,.02,0x050505,0,1.1,Z+.44),l=new THREE.PointLight(0x7090ff,0,6);l.position.set(0,1.1,Z+1.2);g.add(l);let o=false;g.userData.tick=t=>{if(o){sc_.material.color.setHSL((t*.0002)%1,.7,.5);sc_.material.emissive.copy(sc_.material.color);l.color.copy(sc_.material.color)}};
+    return s=>{o=on_(s);if(!o){sc_.material.color.set(0x050505);sc_.material.emissive.set(0)}l.intensity=o?8:0;return[o,`📺 ${o?'ON':'OFF'}`]}},
+  SENSOR_TEMP(g){bx(g,.3,.4,.08,0xf8fafc,0,1.2,Z);return(s,i,n)=>[true,`🌡️ ${i[n]??22}°C`]}
+};
+
+// --- BASE FIXA DOS DISPOSITIVOS DA CASA ---
+const CASA_BASE = `DISPOSITIVO luz_sala TIPO LAMPADA
+DISPOSITIVO luz_quarto TIPO LAMPADA EM quarto
+DISPOSITIVO luz_cozinha TIPO LAMPADA EM cozinha
+DISPOSITIVO luz_garagem TIPO LAMPADA EM garagem
+DISPOSITIVO ar_sala TIPO AR_CONDICIONADO
+DISPOSITIVO tv_sala TIPO TV
+DISPOSITIVO ventilador_quarto TIPO VENTILADOR
+DISPOSITIVO cortina_quarto TIPO CORTINA
+DISPOSITIVO porta_sala TIPO FECHADURA
+DISPOSITIVO alarme_cozinha TIPO ALARME
+DISPOSITIVO temp_sala TIPO SENSOR_TEMP
+SE temp_sala > 25 ENTAO LIGAR ar_sala COM temperatura = 21`;
+
+// Descobre o cômodo citado (ex: "abrir porta da garagem" -> "porta_garagem", que não existe e dá erro semântico!)
+function resolverAlvo(t, prefixo, comodoPadrao) {
+  const m = t.match(/\b(?:da|do|das|dos|na|no|nas|nos|em)\s+(?:(?:a|o|da|do|de)\s+)*([a-z0-9]+)/);
+  if (m && !/^\d+$/.test(m[1])) return `${prefixo}_${m[1]}`;
+  return `${prefixo}_${comodoPadrao}`;
+}
+
+function converterParaDSL(texto) {
+  if (/^\s*(DISPOSITIVO|SE|QUANDO|LIGAR|DESLIGAR|ALTERNAR|NOTIFICAR)\b/.test(texto)) return texto.trim();
+  const norm = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  if (norm.includes('apaga tudo') || norm.includes('boa noite') || norm.includes('desliga tudo')) {
+    return ['DESLIGAR luz_sala', 'DESLIGAR luz_quarto', 'DESLIGAR luz_cozinha', 'DESLIGAR luz_garagem', 'DESLIGAR tv_sala', 'DESLIGAR ar_sala'].join('\n');
+  }
+
+  const partes = norm.split(/\s*(?:,|\be\b)\s*/).filter(Boolean);
+  const acoes = [];
+  let ultimoVerbo = 'ligar';
+  let ultimoTipo = '';
+
+  for (const parte of partes) {
+    let t = parte;
+    if (/\b(deslig\w*|apag\w*|fech\w*)\b/.test(t)) ultimoVerbo = 'desligar';
+    else if (/\b(lig\w*|acend\w*|abr\w*|deix\w*)\b/.test(t)) ultimoVerbo = 'ligar';
+    else t = `${ultimoVerbo} ${t}`;
+
+    const cores = ['azul', 'rosa', 'vermelho', 'verde', 'amarelo', 'branco', 'roxo', 'laranja'];
+    const cor = cores.find(c => t.includes(c));
+    const brilho = t.match(/brilho\s*(?:em|no|de)?\s*(\d+)/) || t.match(/(\d+)\s*%/);
+
+    const temOutroAparelho = /\b(ar|tv|televisao|cinema|cortina|ventilador|porta|tranc\w*|destranc\w*|alarme)\b/.test(t);
+    if (t.includes('luz') || t.includes('lampada') || cor || (ultimoTipo === 'luz' && !temOutroAparelho && /\b(da|do|na|no|em)\s+[a-z]+/.test(t))) {
+      ultimoTipo = 'luz';
+      const alvo = resolverAlvo(t, 'luz', 'sala');
+
+      if (ultimoVerbo === 'desligar') acoes.push(`DESLIGAR ${alvo}`);
+      else {
+        const p = [];
+        if (cor) p.push(`cor = "${cor}"`);
+        if (brilho) p.push(`brilho = ${Math.min(100, +brilho[1])}`);
+        acoes.push(p.length ? `LIGAR ${alvo} COM ${p.join(' E ')}` : `LIGAR ${alvo}`);
+      }
+      continue;
+    }
+
+    if (/\bar\b/.test(t) || t.includes('ar condicionado') || t.includes('calor') || t.includes('frio')) {
+      ultimoTipo = 'ar';
+      const alvo = resolverAlvo(t, 'ar', 'sala');
+      const temp = t.match(/(\d{2})/);
+      if (ultimoVerbo === 'desligar') acoes.push(`DESLIGAR ${alvo}`);
+      else acoes.push(`LIGAR ${alvo} COM temperatura = ${temp ? Math.min(30, Math.max(16, +temp[1])) : 21}`);
+      continue;
+    }
+
+    if (t.includes('tv') || t.includes('televisao') || t.includes('cinema')) {
+      ultimoTipo = 'tv';
+      const alvo = resolverAlvo(t, 'tv', 'sala');
+      if (ultimoVerbo === 'desligar') acoes.push(`DESLIGAR ${alvo}`);
+      else acoes.push(`LIGAR ${alvo} COM volume = 40`);
+      continue;
+    }
+
+    if (t.includes('cortina')) {
+      ultimoTipo = 'cortina';
+      const alvo = resolverAlvo(t, 'cortina', 'quarto');
+      acoes.push(ultimoVerbo === 'desligar' ? `DESLIGAR ${alvo}` : `LIGAR ${alvo}`);
+      continue;
+    }
+
+    if (t.includes('ventilador')) {
+      ultimoTipo = 'ventilador';
+      const alvo = resolverAlvo(t, 'ventilador', 'quarto');
+      acoes.push(ultimoVerbo === 'desligar' ? `DESLIGAR ${alvo}` : `LIGAR ${alvo} COM velocidade = 2`);
+      continue;
+    }
+
+    if (t.includes('porta') || t.includes('tranc') || t.includes('destranc')) {
+      ultimoTipo = 'porta';
+      const alvo = resolverAlvo(t, 'porta', 'sala');
+      acoes.push(t.includes('destranc') || t.includes('abr') ? `DESLIGAR ${alvo}` : `LIGAR ${alvo}`);
+      continue;
+    }
+
+    if (t.includes('alarme')) {
+      ultimoTipo = 'alarme';
+      const alvo = resolverAlvo(t, 'alarme', 'cozinha');
+      acoes.push(ultimoVerbo === 'desligar' || t.includes('silenc') ? `DESLIGAR ${alvo}` : `LIGAR ${alvo} COM volume = 70`);
+      continue;
+    }
+
+    // Dispositivo inválido -> gera comando DSL para o compilador barrar no Semântico
+    const verboDSL = ultimoVerbo === 'desligar' ? 'DESLIGAR' : 'LIGAR';
+    const limpo = t.replace(/\b(ligar|liga|desligar|desliga|apagar|apaga|abrir|abre|fechar|fecha|o|a|os|as|da|do|de|na|no|em|por|favor)\b/g, ' ').trim();
+    const idInvalido = limpo.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'dispositivo_desconhecido';
+    acoes.push(`${verboDSL} ${idInvalido}`);
+  }
+
+  return acoes.join('\n');
+}
+
+// --- COMPILADOR PYTHON ---
+let py,inp={comando:''};
+const roomOf=(n,s)=>ROOMS[s.comodo]?s.comodo:(ROOMS[n.split('_').pop()]?n.split('_').pop():'sala');
+
+function build(disp){
+  for(const d of Object.values(dev)){sc.remove(d.g);d.el.remove();tags.splice(tags.findIndex(t=>t[0]==d.el),1);d.g.traverse(o=>o.isLight&&(o.intensity=0))}
+  dev={};$('#sens').innerHTML='';const prevTemp=inp.temp_sala??22;inp={comando:''};const by={};
+  for(const[n,s]of Object.entries(disp))(by[roomOf(n,s)]||=[]).push(n);
+  for(const[r,ns]of Object.entries(by)){
+    const[x,z,w,d]=ROOMS[r],step=Math.min(1.7,(w-2)/Math.max(ns.length-1,1));
+    ns.forEach((n,i)=>{
+      const s=disp[n],g=grp(x-(ns.length-1)*step/2+i*step,z-d/2+.8),upd=mk[s.tipo](g,floors[r]),el=tag('dev',g.position.clone().setY(2.35));
+      dev[n]={g,upd,el};
+      if(s.tipo=='SENSOR_TEMP'){
+        inp[n]=prevTemp;
+        const l=document.createElement('label');l.innerHTML=`<span>🌡️</span><input type=range min=10 max=40 value=${prevTemp}><b>${prevTemp}°C</b>`;
+        l.querySelector('input').oninput=e=>{
+          inp[n]=+e.target.value;
+          e.target.nextElementSibling.textContent=inp[n]+'°C';
+          historicoDSL = historicoDSL.map(c => c.replace(/^(LIGAR|DESLIGAR)\s+ar_sala.*$/gm, '').trim()).filter(Boolean);
+          const regraTemp = inp[n] > 25 ? 'LIGAR ar_sala COM temperatura = 21' : 'DESLIGAR ar_sala';
+          py.globals.set('src', CASA_BASE + '\n' + regraTemp + '\n' + historicoDSL.join('\n'));
+          const r2 = JSON.parse(py.runPython('bridge.compilar(src)'));
+          refresh(r2.dispositivos);
+        };
+        $('#sens').append(l);
+      }
+    });
+  }
+  refresh(disp);
+}
+
+function refresh(disp){
+  for(const[n,d]of Object.entries(dev)){
+    const[ativo,texto]=d.upd(disp[n],inp,n);
+    d.el.classList.toggle('ativo',!!ativo);
+    d.el.innerHTML=`<b>${n}</b><span>${texto}</span>`;
+  }
+}
+function exec(){if(!py)return;py.globals.set('ent',JSON.stringify(inp));const r=JSON.parse(py.runPython('bridge.executar(ent)'));refresh(r.dispositivos);return r}
+function toast(m){const e=document.createElement('div');e.className='toast';e.textContent='🔔 '+m;$('#toasts').append(e);setTimeout(()=>e.remove(),3500)}
+
+const ST=['1. Léxico','2. Sintático','3. Semântico','4. Python','5. Execução'];
+$('#etapas').innerHTML=ST.map(s=>`<span class="st">${s}</span>`).join('');
+const S=[...document.querySelectorAll('.st')];
+async function anim(a,b,err){for(let i=a;i<=b;i++){S[i].className='st on';await sleep(80)}if(err!=null&&S[err])S[err].className='st err'}
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Abas da Janela 2 (com Histórico)
+const V={Resumo:'',Historico:'',Python:'',Tokens:''};
+let aba='Resumo';
+let historicoDSL = [];
+let listaHistorico = [];
+
+function renderizarAba() {
+  const box = $('#traducao');
+  if (aba === 'Historico') {
+    box.classList.remove('erro-ativo');
+    if (!listaHistorico.length) {
+      box.innerHTML = '<span style="color:#64748b">Nenhum comando executado ainda.</span>';
+      return;
+    }
+    box.innerHTML = listaHistorico.map(h => `
+      <div class="hist-item ${h.ok ? '' : 'err'}">
+        <div class="hist-meta">
+          <span>${h.ok ? '✔ SUCESSO' : '✖ ERRO (' + esc(h.etapa) + ')'} · Pedido: "${esc(h.pedido)}"</span>
+          <span>${h.hora}</span>
+        </div>
+        <div class="hist-dsl">${esc(h.dsl)}</div>
+        ${h.detalhe ? `<div style="margin-top:2px;opacity:.9">${esc(h.detalhe)}</div>` : ''}
+      </div>
+    `).join('');
+  } else {
+    box.classList.toggle('erro-ativo', aba === 'Resumo' && V.Resumo.startsWith('✖'));
+    box.textContent = V[aba];
+  }
+}
+
+[['Resumo','Tradução'],['Historico','Histórico (0)'],['Python','Python Gerado'],['Tokens','Tokens']].forEach(([id,txt],i)=>{
+  const b=document.createElement('button');b.className='sec'+(i?'':' on');b.textContent=txt;b.dataset.id=id;
+  b.onclick=()=>{aba=id;[...$('#tabs').children].forEach(x=>x.className='sec'+(x.dataset.id===id?' on':''));renderizarAba()};
+  $('#tabs').append(b);
+});
+
+function atualizarContadorHist() {
+  const btn = document.querySelector('[data-id="Historico"]');
+  if (btn) btn.textContent = `Histórico (${listaHistorico.length})`;
+}
+
+async function rodar(textoUsuario){
+  S.forEach(s=>s.className='st');
+  const hora = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  const codigoDSL = converterParaDSL(textoUsuario);
+  const programaCompleto = CASA_BASE + '\n' + [...historicoDSL, codigoDSL].join('\n');
+
+  py.globals.set('src', programaCompleto);
+  const r = JSON.parse(py.runPython('bridge.compilar(src)'));
+
+  if(r.erros.length){
+    const idx=r.etapa_erro==='Léxico'?0:r.etapa_erro==='Sintático'?1:2;
+    await anim(0,idx,idx);
+    V.Resumo = `✖ ERRO NA ETAPA ${r.etapa_erro.toUpperCase()}:\n\n1) VOCÊ PEDIU:\n   "${textoUsuario}"\n\n2) TRADUÇÃO TENTADA EM DSL:\n   ${codigoDSL.replace(/\n/g,'\n   ')}\n\n3) MOTIVO DA RECUSA PELO COMPILADOR:\n   ${r.erros.join('\n   ')}`;
+    V.Python = '# Código Python não foi gerado devido ao erro de compilação.';
+    V.Tokens = r.tokens.map(t=>`[${t.tipo}: ${t.valor}]`).join('  ');
+
+    listaHistorico.unshift({ok:false, etapa:r.etapa_erro, pedido:textoUsuario, dsl:codigoDSL, detalhe:r.erros[0], hora});
+    atualizarContadorHist();
+    renderizarAba();
+    return;
+  }
+
+  historicoDSL.push(codigoDSL);
+
+  await anim(0,3);
+  build(r.dispositivos);
+  await anim(4,4);
+  const resExec = exec();
+  resExec.log.filter(l=>l.startsWith('[NOTIF')).forEach(l=>toast(l.slice(15)));
+
+  V.Resumo = `1) VOCÊ PEDIU:\n   "${textoUsuario}"\n\n2) TRADUÇÃO PARA NOSSA LINGUAGEM (DSL):\n   ${codigoDSL.replace(/\n/g,'\n   ')}\n\n3) OPERAÇÃO EXECUTADA NA CASA 3D:\n   ${resExec.log.length ? resExec.log.join('\n   ') : 'Dispositivos atualizados com sucesso!'}`;
+  V.Python = r.codigo;
+  V.Tokens = r.tokens.map(t=>`[${t.tipo}: ${t.valor}]`).join('  ');
+
+  listaHistorico.unshift({ok:true, pedido:textoUsuario, dsl:codigoDSL, detalhe:resExec.log.join(' | '), hora});
+  atualizarContadorHist();
+  renderizarAba();
+}
+
+// Botão para resetar a casa e limpar o histórico
+$('#resetar').onclick = () => {
+  historicoDSL = [];
+  listaHistorico = [];
+  atualizarContadorHist();
+  S.forEach(s=>s.className='st');
+  V.Resumo = 'Casa reiniciada. Todos os dispositivos estão desligados.';
+  V.Python = '';
+  V.Tokens = '';
+  py.globals.set('src', CASA_BASE);
+  const r = JSON.parse(py.runPython('bridge.compilar(src)'));
+  build(r.dispositivos);
+  renderizarAba();
+  toast('Casa reiniciada!');
+};
+
+$('#executar').onclick = () => {
+  const txt = $('#entrada').value.trim();
+  if(txt) rodar(txt);
+};
+$('#entrada').onkeydown = e => { if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); $('#executar').click(); } };
+document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { $('#entrada').value = b.dataset.ex; $('#executar').click(); });
+
+(async()=>{
+  try{
+    py=await loadPyodide();await py.loadPackage('micropip');
+    await py.runPythonAsync("import micropip;await micropip.install('ply')");
+    for(const f of['lexico','sintatico','main','bridge'])py.FS.writeFile(f+'.py',await(await fetch(f+'.py')).text());
+    py.runPython('import bridge');
+    $('#executar').disabled=false;$('#executar').textContent='▶ Traduzir e Executar na Casa';
+    py.globals.set('src', CASA_BASE);
+    const r = JSON.parse(py.runPython('bridge.compilar(src)'));
+    build(r.dispositivos);
+  }catch(e){$('#executar').textContent='Erro ao carregar (verifique a internet)'}
+})();
+
+function rs(){const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(rs).observe(view);
+const v=new THREE.Vector3();
+R.setAnimationLoop(t=>{
+  ctl.update();const w=view.clientWidth,h=view.clientHeight;
+  for(const[e,p]of tags){v.copy(p).project(cam);e.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*h}px) translate(-50%,-50%)`}
+  for(const d of Object.values(dev))d.g.userData.tick?.(t);
+  R.render(sc,cam);
+});
+</script></body></html>
